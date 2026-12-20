@@ -1,0 +1,13 @@
+{
+  "caution_s": 3,
+  "critical_s": 1.5,
+  "immediate_s": 0.8,
+  "near_m": 6,
+  "corridor_m": 1.2,
+  "pedestrian_margin_m": 0.4,
+  "min_confidence": 0.6,
+  "alpha": 0.25,
+  "expiry_s": 0.8,
+  "confirmation": 3,
+  "cooldown_s": 2
+}

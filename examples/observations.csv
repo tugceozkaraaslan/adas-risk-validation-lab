@@ -1,0 +1,5 @@
+time,object_id,kind,x,y,distance,ego_speed,confidence
+0.0,A,vehicle,12,0,12,20,0.98
+0.1,A,vehicle,11,0,11,20,0.95
+0.2,A,vehicle,10,0,10,20,0.96
+0.3,A,vehicle,9,0,9,20,0.97
