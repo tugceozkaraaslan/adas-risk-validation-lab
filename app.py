@@ -38,9 +38,11 @@ if submit or "runs" not in st.session_state:
         config = Config(**settings)
     except ValueError as exc:
         st.error(str(exc))
-        st.stop()
-    st.session_state.runs = batch(config, seed)
-    st.session_state.params = dict(seed=seed, **settings)
+        if "runs" not in st.session_state:
+            st.stop()
+    else:
+        st.session_state.runs = batch(config, seed)
+        st.session_state.params = dict(seed=seed, **settings)
 runs = st.session_state.runs
 params = st.session_state.params
 run = runs[name]
@@ -68,8 +70,11 @@ for col, label, value in zip(
     strict=True,
 ):
     col.metric(label, value)
-color = {"SAFE": "green", "CAUTION": "orange", "CRITICAL": "red"}[row.level]
-st.markdown(f":{color}[**{row.level} · {row.reason}**]")
+level = row.level if row.valid else "UNKNOWN"
+color = {"SAFE": "green", "CAUTION": "orange", "CRITICAL": "red", "UNKNOWN": "gray"}[
+    level
+]
+st.markdown(f":{color}[**{level} · {row.reason}**]")
 left, right = st.columns([1, 2])
 with left:
     st.caption("EGO FRAME   /   Forward position (m)")

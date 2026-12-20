@@ -22,7 +22,7 @@ streamlit run app.py
 
 On Windows activate with `.venv\Scripts\Activate.ps1` in PowerShell. Installation needs packages from a registry or local wheel cache. After installation, simulations run locally without network services, cameras, datasets, GPU or API keys.
 
-The CLI works independently of Streamlit. It writes summary and frame tables in CSV and JSON, plus the applied settings in experiment.json. Use distinct output directories to preserve previous runs.
+The CLI works independently of Streamlit. It writes summary and frame tables in CSV and JSON. The `experiment.json` file records the seed, applied settings and Python, NumPy and Pandas versions. Use distinct output directories to preserve previous runs.
 
 ```bash
 python -m adas_lab --config configs/early.json --out results/early
@@ -68,14 +68,14 @@ Each drive lasts six seconds, sampled at 10 Hz including both endpoints. The man
 | dropout | Approach without observations from 3.1 to before 3.7 s | 3.25 | 0.65 |
 | noisy | Approach with Gaussian noise, σ = 0.18 m | 3.25 | 0.05 |
 
-Measured locally on Python 3.12.14 with seed 42 and default settings across 488 frames. **5 TP, 0 FP, 0 FN**, pooled precision, recall and F1 each 1.0. Noisy gap MAE was 0.119 m. One run measured braking processing at 3.94 µs mean and 5.40 µs p95. Timing varies by machine and load. Pytest passed 24 tests and Ruff passed lint and format checks. These results describe a small set of authored fixtures and cannot establish field accuracy.
+Reproduced on Python 3.12.14 with seed 42 and default settings across 488 frames. **5 TP, 0 FP, 0 FN**, with pooled precision, recall and F1 each 1.0. Noisy gap MAE was 0.119 m. The `noisy` scenario with seeds 0–99 produced **100 TP, 0 FP, 0 FN** with the default filter. With `alpha=1`, it produced **99 TP, 2 FP, 1 FN**. Pytest passed 47 tests and Ruff passed lint and format checks. These results describe a small set of authored fixtures and cannot establish field accuracy. See the [improvement report](IMPROVEMENT_REPORT.md) for timings and parameter comparisons.
 
 ## Algorithms
 
 For two accepted longitudinal gaps, closing speed is
 `v = (d_previous − d_current) / (t_current − t_previous)`.
 The first difference initializes the estimate. Later updates use
-`v_filtered = α v + (1 − α) v_previous_filtered`, with α = 0.25 by default. Set α = 1 for raw differences.
+`v_filtered = α v + (1 − α) v_previous_filtered`, with α = 0.25 by default. Set α = 1 for raw differences. Both the filter response and the confirmation delay depend on sample cadence.
 
 For a forward object inside the corridor with positive finite gap and closing speed,
 **TTC = d / v_filtered** in seconds. Otherwise TTC is undefined. This extrapolates constant relative velocity along a straight path. Acceleration, turning or a pedestrian leaving the corridor can invalidate that estimate.
@@ -85,14 +85,14 @@ For a forward object inside the corridor with positive finite gap and closing sp
 | Missing, confidence below 0.6, invalid or warming up | CAUTION, invalid and ineligible | 50 |
 | Outside forward corridor or no approach | SAFE | 0 |
 | TTC ≤ 1.5 s | CRITICAL | 100 |
-| TTC ≤ 3 s or gap ≤ 6 m | CAUTION | 65 |
+| Positive closing speed, with TTC ≤ 3 s or gap ≤ 6 m | CAUTION | 65 |
 | Other valid approach | SAFE | 20 |
 
-The score is an ordinal engineering heuristic without probability calibration. The corridor extends 1.2 m either side of centre, plus 0.4 m for pedestrians. Three consecutive eligible frames confirm an event. TTC ≤ 0.8 s bypasses confirmation and the two-second cooldown. An active episode suppresses duplicates even as severity rises. Reliable clearance or expiry rearms it. See [configuration](configs/default.json) for all settings.
+The score is an ordinal engineering heuristic without probability calibration. The corridor extends 1.2 m either side of centre, plus 0.4 m for pedestrians. Three consecutive eligible frames confirm an event by default. TTC ≤ 0.8 s bypasses confirmation and the two-second cooldown when no episode is active. An active episode suppresses duplicates even as severity rises. It rearms on expiry or after consecutive valid, ineligible frames equal to the confirmation setting, with a minimum of two. Missing or low-confidence frames interrupt the clearance streak. See [configuration](configs/default.json) for all settings.
 
 ## Evaluation protocol
 
-Process warnings chronologically. Match each to the earliest-ending unused window with the same ID containing its timestamp, including endpoints. A match is TP, an unmatched warning FP and an unused window FN. Report mean matched delay from window start and FP per simulated minute. Precision is TP/(TP+FP), recall TP/(TP+FN), F1 is 2TP/(2TP+FP+FN). Undefined ratios and absent delays are blank in CSV and null in JSON. MAE averages absolute longitudinal gap errors over available measurements. Per-frame wall time covers tracking, risk and warning updates, excluding simulation, rendering and export.
+Process warnings chronologically. Match each to the earliest-ending unused window with the same ID containing its timestamp, including endpoints. The run requires a positive observation duration and rejects warnings and windows outside it. An empty set of reference windows labels a negative drive. Unlabelled data is rejected for event scoring. A match is TP, an unmatched warning FP and an unused window FN. Report mean matched delay from window start and FP per simulated minute. Precision is TP/(TP+FP), recall TP/(TP+FN), F1 is 2TP/(2TP+FP+FN). Undefined ratios and absent delays are blank in CSV and null in JSON. MAE averages finite longitudinal errors from positive finite measurements paired with finite ground truth. This filter is independent of the risk confidence threshold. Per-frame wall time covers tracking, risk and warning updates, excluding simulation, rendering and export.
 
 ## Scope and roadmap
 

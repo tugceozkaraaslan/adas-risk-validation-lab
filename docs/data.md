@@ -4,7 +4,7 @@ Generate a fixture from Python with `generate("noisy", seed=7, hz=20, noise_m=0.
 
 ## CSV input
 
-Use UTF-8 with the header in [observations.csv](../examples/observations.csv). Numeric fields must be finite.
+Use UTF-8 with the header in [observations.csv](../examples/observations.csv). All required column names must appear once, even when the file contains no observations. Numeric fields must be finite.
 
 | Column | Contract |
 |---|---|

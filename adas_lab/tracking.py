@@ -1,31 +1,15 @@
 from collections import deque
-from math import isfinite
+from math import isclose, isfinite
 
-from .config import Config
-from .models import Observation
+from .config import TIME_TOLERANCE_S, Config
+from .models import Observation, valid_observation
 
 
 def reliable(obs: Observation | None, c: Config) -> bool:
-    if obs is None:
-        return False
     return (
-        all(
-            isfinite(v)
-            for v in (
-                obs.time,
-                obs.x,
-                obs.y,
-                obs.distance,
-                obs.ego_speed,
-                obs.confidence,
-            )
-        )
-        and obs.time >= 0
-        and obs.distance > 0
-        and obs.ego_speed >= 0
-        and c.min_confidence <= obs.confidence <= 1
-        and bool(obs.object_id.strip())
-        and obs.kind in ("vehicle", "pedestrian")
+        obs is not None
+        and valid_observation(obs)
+        and obs.confidence >= c.min_confidence
     )
 
 
@@ -48,17 +32,28 @@ class Tracker:
             raise ValueError("Frame and observation disagree")
         self.last[key] = time
         history = self.history.get(key)
-        if history and time - history[-1].time > self.config.expiry_s:
-            del self.history[key]
-            self.speed.pop(key, None)
-            history = None
+        if history:
+            gap = time - history[-1].time
+            expiry = self.config.expiry_s
+            if gap > expiry and not isclose(
+                gap, expiry, rel_tol=0, abs_tol=TIME_TOLERANCE_S
+            ):
+                del self.history[key]
+                self.speed.pop(key, None)
+                history = None
         if obs is None or not reliable(obs, self.config):
             return None
         if history:
             prev = history[-1]
             raw = (prev.distance - obs.distance) / (time - prev.time)
             a = self.config.alpha
-            self.speed[key] = a * raw + (1 - a) * self.speed.get(key, raw)
+            filtered = a * raw + (1 - a) * self.speed.get(key, raw)
+            if not isfinite(filtered):
+                history.clear()
+                history.append(obs)
+                self.speed.pop(key, None)
+                return None
+            self.speed[key] = filtered
         else:
             history = self.history[key] = deque(maxlen=32)
         history.append(obs)

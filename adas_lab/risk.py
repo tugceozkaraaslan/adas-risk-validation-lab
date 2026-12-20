@@ -15,9 +15,11 @@ def assess(obs: Observation | None, closing: float | None, c: Config) -> Risk:
     width = c.corridor_m + (c.pedestrian_margin_m if obs.kind == "pedestrian" else 0)
     if obs.x <= 0 or abs(obs.y) > width:
         return Risk(0, "SAFE", ("Outside forward corridor",), False, True)
+    if closing <= 0:
+        return Risk(0, "SAFE", ("No positive closing speed",), False, True)
     seconds = ttc(obs.distance, closing, True)
     if seconds is None:
-        return Risk(0, "SAFE", ("No positive closing speed",), False, True)
+        return Risk(50, "CAUTION", ("TTC outside numeric range",), False, False)
     near = obs.distance <= c.near_m
     reasons = (f"{obs.kind} in path", f"TTC {seconds:.2f} s")
     if near:

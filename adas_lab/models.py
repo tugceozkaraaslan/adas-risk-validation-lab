@@ -1,6 +1,7 @@
 """Immutable messages. Times in seconds, positions in metres, speeds in m/s."""
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Literal
 
 
@@ -14,6 +15,29 @@ class Observation:
     distance: float
     ego_speed: float
     confidence: float
+
+
+def valid_observation(obs: Observation) -> bool:
+    """Validate measurement fields independently of the configured trust threshold."""
+    return (
+        all(
+            isfinite(v)
+            for v in (
+                obs.time,
+                obs.x,
+                obs.y,
+                obs.distance,
+                obs.ego_speed,
+                obs.confidence,
+            )
+        )
+        and obs.time >= 0
+        and obs.distance > 0
+        and obs.ego_speed >= 0
+        and 0 <= obs.confidence <= 1
+        and bool(obs.object_id.strip())
+        and obs.kind in ("vehicle", "pedestrian")
+    )
 
 
 @dataclass(frozen=True)
@@ -35,7 +59,7 @@ class Scenario:
     name: str
     frames: tuple[Observation | None, ...]
     truth: tuple[Truth, ...]
-    expected: tuple[Window, ...]
+    expected: tuple[Window, ...] | None
 
 
 @dataclass(frozen=True)

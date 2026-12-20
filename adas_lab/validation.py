@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from math import isfinite
+from statistics import mean
 from time import perf_counter_ns
 
 import numpy as np
@@ -12,8 +14,40 @@ from .tracking import Tracker
 from .warnings import WarningManager
 
 
-def match(events: list[Event], windows: tuple[Window, ...], duration: float) -> dict:
-    """Consume each labelled window once, inclusive boundaries, earliest deadline first."""
+def match(
+    events: list[Event],
+    windows: tuple[Window, ...] | None,
+    duration: float,
+    *,
+    start: float = 0.0,
+) -> dict[str, int | float | None]:
+    """Match within the inclusive experiment bounds, earliest deadline first.
+
+    Empty windows label a negative drive. Unlabelled data cannot be scored.
+    """
+    if (
+        not isfinite(duration)
+        or duration <= 0
+        or not isfinite(start)
+        or start < 0
+        or not isfinite(start + duration)
+    ):
+        raise ValueError("Experiment requires a finite start and positive duration")
+    if windows is None:
+        raise ValueError("Event matching requires labelled reference windows")
+    for window in windows:
+        if not (
+            window.object_id.strip()
+            and start <= window.start <= window.end
+            and window.end - start <= duration
+        ):
+            raise ValueError(f"Invalid reference window: {window}")
+    for event in events:
+        if not (event.object_id.strip() and 0 <= event.time - start <= duration):
+            raise ValueError(
+                f"Warning outside experiment or without object ID: {event}"
+            )
+
     remaining = sorted(windows, key=lambda w: w.end)
     delays = []
     for event in sorted(events, key=lambda e: e.time):
@@ -29,9 +63,12 @@ def match(events: list[Event], windows: tuple[Window, ...], duration: float) -> 
     fp = len(events) - tp
     fn = len(remaining)
 
-    def ratio(a, b):
+    def ratio(a: int, b: int) -> float | None:
         return a / b if b else None
 
+    false_alarms = 60 * fp / duration
+    if not isfinite(false_alarms):
+        raise ValueError("False alarm rate outside numeric range")
     return dict(
         tp=tp,
         fp=fp,
@@ -39,8 +76,8 @@ def match(events: list[Event], windows: tuple[Window, ...], duration: float) -> 
         precision=ratio(tp, tp + fp),
         recall=ratio(tp, tp + fn),
         f1=ratio(2 * tp, 2 * tp + fp + fn),
-        delay_s=ratio(sum(delays), tp),
-        false_alarms_per_min=ratio(60 * fp, duration),
+        delay_s=mean(delays) if delays else None,
+        false_alarms_per_min=false_alarms,
     )
 
 
@@ -48,20 +85,24 @@ def match(events: list[Event], windows: tuple[Window, ...], duration: float) -> 
 class Run:
     frames: pd.DataFrame
     events: list[Event]
-    metrics: dict
+    metrics: dict[str, str | int | float | None]
 
 
 def run(scene: Scenario, c: Config) -> Run:
+    if len(scene.truth) < 2 or len(scene.frames) != len(scene.truth):
+        raise ValueError("Scenario requires at least two paired clock ticks")
+    if scene.expected is None:
+        raise ValueError("Scenario requires labelled reference windows")
     tracker = Tracker(c)
     manager = WarningManager(c)
     rows = []
     for truth, obs in zip(scene.truth, scene.frames, strict=True):
         t = truth.time
-        start = perf_counter_ns()
+        started_ns = perf_counter_ns()
         speed = tracker.update("A", t, obs)
         risk = assess(obs, speed, c)
         event = manager.update("A", t, risk)
-        elapsed = (perf_counter_ns() - start) / 1000
+        elapsed = (perf_counter_ns() - started_ns) / 1000
         rows.append(
             dict(
                 time=t,
@@ -80,17 +121,21 @@ def run(scene: Scenario, c: Config) -> Run:
             )
         )
     df = pd.DataFrame(rows).astype({"ttc": float, "closing": float, "distance": float})
-    errors = (df.true_x - df.distance).abs().dropna()
+    with np.errstate(over="ignore", invalid="ignore"):
+        errors = (df.true_x - df.distance).abs()
+    errors = errors[(df.distance > 0) & np.isfinite(errors)]
+    start = scene.truth[0].time
     stats = match(
-        manager.events, scene.expected, scene.truth[-1].time - scene.truth[0].time
+        manager.events, scene.expected, scene.truth[-1].time - start, start=start
     )
-    stats.update(
+    metrics = dict(
+        **stats,
         scenario=scene.name,
-        mae_m=errors.mean() if len(errors) else None,
-        mean_us=df.latency_us.mean(),
-        p95_us=np.percentile(df.latency_us, 95),
+        mae_m=mean(errors) if len(errors) else None,
+        mean_us=float(df.latency_us.mean()),
+        p95_us=float(np.percentile(df.latency_us, 95)),
     )
-    return Run(df, manager.events, stats)
+    return Run(df, manager.events, metrics)
 
 
 def batch(c: Config, seed: int = 42) -> dict[str, Run]:

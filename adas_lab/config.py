@@ -1,6 +1,9 @@
 from dataclasses import asdict, dataclass
 from math import isfinite
 
+# Tolerance for comparing elapsed times computed from floating-point timestamps.
+TIME_TOLERANCE_S = 1e-12
+
 
 @dataclass(frozen=True)
 class Config:
@@ -16,9 +19,13 @@ class Config:
     confirmation: int = 3
     cooldown_s: float = 2
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name, value in asdict(self).items():
-            if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            try:
+                valid = type(value) in (int, float) and isfinite(value) and value >= 0
+            except OverflowError:
+                valid = False
+            if not valid:
                 raise ValueError(f"{name} must be finite and nonnegative")
         if not 0 < self.immediate_s <= self.critical_s < self.caution_s:
             raise ValueError("Require 0 < immediate <= critical < caution")
