@@ -2,6 +2,8 @@
 
 A CPU-only Python laboratory for studying forward collision warnings. Replay eight synthetic drives, inspect the evidence behind each decision and measure how changing a threshold affects event timing.
 
+[Open the live Streamlit demo](https://adas-risk-validation-lab-g5sj79qgrhrfza8xaqu54l.streamlit.app/)
+
 **Educational prototype.** All built-in data is simulated. The software emits events only. It has no vehicle control interface or safety certification.
 
 ## Why build this?
