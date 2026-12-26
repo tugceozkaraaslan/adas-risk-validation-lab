@@ -10,30 +10,52 @@ A distance estimate can look convincing while its derivative is unstable. A conf
 
 ## Quick start
 
-From the repository root with Python 3.11+ on Linux or macOS:
+Use Python 3.11 or later and run these commands from the repository root.
+
+**Windows (PowerShell)**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+**Linux or macOS**
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m adas_lab --seed 42 --config configs/default.json --out results
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
-On Windows activate with `.venv\Scripts\Activate.ps1` in PowerShell. Installation needs packages from a registry or local wheel cache. After installation, simulations run locally without network services, cameras, datasets, GPU or API keys.
-
-The CLI works independently of Streamlit. It writes summary and frame tables in CSV and JSON. The `experiment.json` file records the seed, applied settings and Python, NumPy and Pandas versions. Use distinct output directories to preserve previous runs.
-
-```bash
-python -m adas_lab --config configs/early.json --out results/early
-python -m pytest -q
-ruff check .
-ruff format --check .
-```
+Open the local URL printed by Streamlit. The dashboard runs all eight synthetic scenarios on startup. Once the dependencies are installed, you can run experiments offline on a CPU.
 
 ## Dashboard walkthrough
 
-Choose **Dropout** and scrub to frame 32. The reference trail continues while the observation disappears. Compare the first red warning line with **Approach**. Change **Caution s** to 4 and press **Run all scenarios**. Inspect the comparison table and download both the summary and the selected trace. A warning before the labelled window counts as a false alarm and can leave the expected event unmatched.
+1. In **Inspect scenario**, select **Dropout**. Move **Replay frame** to 32 (3.2 s). The reference target remains visible while its observation is missing and the **Risk** card reads **UNKNOWN**.
+2. Switch to **Approach** at the same frame to compare the uninterrupted measurement. In the signal plots, the dotted line marks the selected time and red lines mark emitted warnings. Read **Warning timeline** to compare each warning with the expected window.
+3. Set **Caution s** to 4 and select **Run all scenarios**. Compare warning delays, false positives and missed events in **Scenario comparison**. A warning before the expected window counts as a false positive.
+4. Download **Comparison** for the eight-scenario summary or the selected scenario for its frame-by-frame trace. Both offer CSV and JSON. Expand **Applied parameters** to check which settings produced the results.
+
+## Command-line experiments
+
+With the virtual environment active, run the same simulations from the CLI. On PowerShell you can also use `.\.venv\Scripts\python.exe` in place of `python`.
+
+```bash
+python -m adas_lab --seed 42 --config configs/default.json --out results/default
+python -m adas_lab --seed 42 --config configs/early.json --out results/early
+```
+
+Each output directory contains summary and frame tables in CSV and JSON. Its `experiment.json` records the seed, applied settings and Python, NumPy and Pandas versions.
+
+To run the project checks in the active environment:
+
+```bash
+python -m pytest -q
+python -m ruff check .
+python -m ruff format --check .
+```
 
 ## Architecture
 
